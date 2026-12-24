@@ -46,13 +46,20 @@ const BAR_PANELS = [
   { key: "sleet" },
 ];
 
+// The layout is designed around this size, and scales with the font_size option.
+const BASE_FONT_SIZE = 12;
+
 const DEFAULTS = {
   hours: 48,
   refresh_interval: 15,
   hide_empty: true,
+  show_header: true,
+  show_title: true,
+  show_issued: true,
+  font_size: BASE_FONT_SIZE,
   show: Object.fromEntries(Object.keys(SERIES).map((key) => [key, true])),
 };
-const LIMITS = { hours: [6, 168], refresh_interval: [5, 1440] };
+const LIMITS = { hours: [6, 168], refresh_interval: [5, 1440], font_size: [8, 32] };
 
 const withDefaults = (config) => ({
   ...DEFAULTS,
@@ -169,22 +176,22 @@ const STYLES = `
     --nfp-sleet: var(--nws-forecast-sleet-color, var(--deep-orange-color, #ff6f22));
   }
   ha-card { overflow: hidden; }
-  .content { padding: 16px; color: var(--nfp-text); }
+  .content { padding: 16px; font-size: calc(${BASE_FONT_SIZE}px * var(--nfp-scale, 1)); color: var(--nfp-text); }
   .header {
     display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
-    gap: 4px 16px; margin-bottom: 12px;
+    gap: 4px 16px; margin-bottom: 1em;
   }
   .title {
     font-family: var(--ha-card-header-font-family, inherit);
-    font-size: var(--ha-font-size-l, 16px); font-weight: var(--ha-font-weight-medium, 500);
+    font-size: calc(var(--ha-font-size-l, 16px) * var(--nfp-scale, 1)); font-weight: var(--ha-font-weight-medium, 500);
   }
-  .meta { font-size: 12px; color: var(--nfp-muted); }
-  .panel + .panel { margin-top: 12px; }
+  .meta { color: var(--nfp-muted); }
+  .panel + .panel { margin-top: 1em; }
   .legend {
-    display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: center;
-    font-size: 12px; line-height: 18px; margin-bottom: 2px;
+    display: flex; flex-wrap: wrap; gap: 2px 1.2em; align-items: center;
+    line-height: 1.5; margin-bottom: 2px;
   }
-  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend span { display: inline-flex; align-items: center; gap: 0.5em; }
   .legend .total, .legend .unit { color: var(--nfp-muted); }
   .legend .unit { margin-left: auto; }
   .legend svg { flex: none; }
@@ -201,11 +208,12 @@ const STYLES = `
   .grid { stroke: var(--nfp-grid); stroke-width: 1; shape-rendering: crispEdges; }
   .axis { stroke: var(--nfp-axis); stroke-width: 1; shape-rendering: crispEdges; }
   .night { fill: var(--nfp-night); }
+  .grid, .axis, .line { vector-effect: non-scaling-stroke; }
   .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: butt; }
   .barb { stroke: var(--nfp-text); stroke-width: 1.2; fill: none; }
   .barb .flag { fill: var(--nfp-text); }
   .message { padding: 24px 0; text-align: center; color: var(--nfp-muted); }
-  .warning { margin-top: 12px; font-size: 12px; color: var(--nfp-muted); }
+  .warning { margin-top: 1em; color: var(--nfp-muted); }
   .error { color: var(--error-color, #db4437); }
 `;
 
@@ -394,6 +402,15 @@ class NwsForecastPlotterCard extends HTMLElement {
     this._render();
   }
 
+  /** Plots are laid out at the base font size, then scaled up or down as a whole. */
+  get _scale() {
+    return this._config.font_size / BASE_FONT_SIZE;
+  }
+
+  get _plotWidth() {
+    return this._width / this._scale;
+  }
+
   get _language() {
     return (this._hass.locale && this._hass.locale.language) || this._hass.language || "en";
   }
@@ -414,6 +431,7 @@ class NwsForecastPlotterCard extends HTMLElement {
 
   _render() {
     if (!this._hass || !this._config || !this._width) return;
+    this._content.style.setProperty("--nfp-scale", this._scale);
     if (this._locationError || (!this._forecast && this._error)) {
       this._content.innerHTML = `${this._header()}<div class="message error" role="alert">${escapeHtml(
         this._locationError || this._error
@@ -441,10 +459,16 @@ class NwsForecastPlotterCard extends HTMLElement {
   }
 
   _header() {
+    const { show_header: header, show_title: showTitle, show_issued: showIssued } = this._config;
+    if (!header) return "";
     const forecast = this._forecast;
-    const title = this._config.title || (forecast && forecast.location) || "NWS forecast";
+    let title = "";
+    if (showTitle) {
+      const text = this._config.title || (forecast && forecast.location) || "NWS forecast";
+      title = `<div class="title">${escapeHtml(text)}</div>`;
+    }
     let meta = "";
-    if (forecast && forecast.issued) {
+    if (showIssued && forecast && forecast.issued) {
       const issued = this._timeFormat({
         weekday: "short",
         hour: "numeric",
@@ -453,7 +477,7 @@ class NwsForecastPlotterCard extends HTMLElement {
       }).format(parseTime(forecast.issued).wall);
       meta = `<div class="meta">NWS forecast issued ${escapeHtml(issued)}</div>`;
     }
-    return `<div class="header"><div class="title">${escapeHtml(title)}</div>${meta}</div>`;
+    return title || meta ? `<div class="header">${title}${meta}</div>` : "";
   }
 
   _warning(view) {
@@ -484,9 +508,9 @@ class NwsForecastPlotterCard extends HTMLElement {
     const end = Math.min(times.length, start + this._config.hours);
     const hours = times.slice(start, end);
 
-    const narrow = this._width < 600;
+    const narrow = this._plotWidth < 600;
     const left = narrow ? 34 : 42;
-    const right = this._width - (narrow ? 4 : 10);
+    const right = this._plotWidth - (narrow ? 4 : 10);
     const first = hours[0].epoch;
     const span = hours[hours.length - 1].epoch + HOUR - first;
     const x = (epoch) => left + ((epoch - first) / span) * (right - left);
@@ -546,8 +570,8 @@ class NwsForecastPlotterCard extends HTMLElement {
   }
 
   _svg(height, label, body) {
-    return `<svg class="plot" role="img" aria-label="${escapeHtml(label)}" height="${height}" viewBox="0 0 ${
-      this._width
+    return `<svg class="plot" role="img" aria-label="${escapeHtml(label)}" height="${px(height * this._scale)}" viewBox="0 0 ${
+      this._plotWidth
     } ${height}">${body}</svg>`;
   }
 
@@ -605,7 +629,7 @@ class NwsForecastPlotterCard extends HTMLElement {
     const legend = lines
       .map(
         (line) =>
-          `<span><svg width="20" height="8" aria-hidden="true"><line x1="0" x2="20" y1="4" y2="4" stroke-width="2" stroke-dasharray="${line.dash}" style="stroke:var(--nfp-${line.color})"/></svg>${line.label}</span>`
+          `<span><svg width="${px(20 * this._scale)}" height="${px(8 * this._scale)}" viewBox="0 0 20 8" aria-hidden="true"><line x1="0" x2="20" y1="4" y2="4" stroke-width="2" stroke-dasharray="${line.dash}" style="stroke:var(--nfp-${line.color})"/></svg>${line.label}</span>`
       )
       .join("");
     const summary = lines
@@ -722,7 +746,7 @@ class NwsForecastPlotterCard extends HTMLElement {
     const summary = present
       ? `${label}: up to ${LEVEL_NAMES[Math.max(...levels)] || "trace"}${amountText ? `, ${amountText}` : ""}`
       : `${label}: none expected`;
-    return `<div class="panel"><div class="legend"><span><svg width="10" height="10" aria-hidden="true"><rect width="10" height="10" rx="2" style="fill:var(--nfp-${color})"/></svg>${label}</span>${
+    return `<div class="panel"><div class="legend"><span><svg width="${px(10 * this._scale)}" height="${px(10 * this._scale)}" viewBox="0 0 10 10" aria-hidden="true"><rect width="10" height="10" rx="2" style="fill:var(--nfp-${color})"/></svg>${label}</span>${
       amountText ? `<span class="total">${amountText}</span>` : ""
     }</div>${this._svg(labelY + 5, summary, svg)}</div>`;
   }
@@ -760,12 +784,18 @@ const EDITOR_LABELS = {
   longitude: "Longitude",
   hours: "Hours to show",
   refresh_interval: "Refresh interval",
+  font_size: "Font size",
   hide_empty: "Hide precipitation types that are not in the forecast",
+  show_header: "Show header",
+  show_title: "Show title",
+  show_issued: "Show issue time",
 };
 const EDITOR_HELPERS = {
   title: "Defaults to the place name from NWS",
   entity:
     "A zone, person, device tracker or any entity with a latitude and longitude. Overrides the coordinates below.",
+  font_size: "The graphs grow with the text",
+  show_header: "Turn off to hide both the title and the issue time",
   latitude: "Leave the location fields empty to use your Home Assistant location",
 };
 const EDITOR_SCHEMA = [
@@ -796,7 +826,28 @@ const EDITOR_SCHEMA = [
       },
     ],
   },
+  {
+    name: "font_size",
+    selector: {
+      number: {
+        min: LIMITS.font_size[0],
+        max: LIMITS.font_size[1],
+        step: 1,
+        mode: "slider",
+        unit_of_measurement: "px",
+      },
+    },
+  },
   { name: "hide_empty", selector: { boolean: {} } },
+  { name: "show_header", selector: { boolean: {} } },
+  {
+    type: "grid",
+    name: "",
+    schema: [
+      { name: "show_title", selector: { boolean: {} } },
+      { name: "show_issued", selector: { boolean: {} } },
+    ],
+  },
   {
     type: "expandable",
     name: "show",
@@ -853,10 +904,10 @@ class NwsForecastPlotterCardEditor extends HTMLElement {
   /** Save only what differs from the defaults, to keep the YAML short. */
   _changed(value) {
     const config = { ...value };
-    for (const key of ["hours", "refresh_interval", "hide_empty"]) {
-      if (config[key] === DEFAULTS[key]) delete config[key];
+    for (const [key, fallback] of Object.entries(DEFAULTS)) {
+      if (config[key] === fallback) delete config[key];
     }
-    for (const key of ["title", "entity", "latitude", "longitude", "hours", "refresh_interval"]) {
+    for (const key of ["title", "entity", "latitude", "longitude", "hours", "refresh_interval", "font_size"]) {
       if (config[key] === undefined || config[key] === null || config[key] === "") {
         delete config[key];
       }

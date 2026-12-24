@@ -39,6 +39,10 @@ Everything can be set in the visual editor.
 | `title` | Place name from NWS | Card title. |
 | `hours` | `48` | Hours to show, from 6 to 168. |
 | `refresh_interval` | `15` | Minutes between updates, from 5 to 1440. |
+| `font_size` | `12` | Text size in pixels, from 8 to 32. The graphs grow with the text, and labels thin out to fit. |
+| `show_header` | `true` | Show the header. Turn off to hide both the title and the issue time. |
+| `show_title` | `true` | Show the title in the header. |
+| `show_issued` | `true` | Show when NWS issued the forecast in the header. |
 | `hide_empty` | `true` | Hide precipitation types that are not in the forecast. |
 | `show` | All on | Data types to turn on or off. |
 
