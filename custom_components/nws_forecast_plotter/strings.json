@@ -1,0 +1,10 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "NWS Forecast Plotter",
+        "description": "This adds the NWS Forecast Plotter card to your dashboards. The location, data types and refresh interval are set on each card."
+      }
+    }
+  }
+}

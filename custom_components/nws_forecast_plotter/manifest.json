@@ -1,0 +1,14 @@
+{
+  "domain": "nws_forecast_plotter",
+  "name": "NWS Forecast Plotter",
+  "codeowners": ["@EvanMulawski"],
+  "config_flow": true,
+  "dependencies": ["frontend", "http", "websocket_api"],
+  "documentation": "https://github.com/EvanMulawski/hacs_nws_forecast_plotter",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/EvanMulawski/hacs_nws_forecast_plotter/issues",
+  "requirements": ["defusedxml>=0.7.1"],
+  "single_config_entry": true,
+  "version": "1.0.0"
+}
